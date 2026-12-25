@@ -20,6 +20,7 @@ OUT = os.environ.get("OUT_FILE", "jobs.json")
 KST = dt.timezone(dt.timedelta(hours=9))
 TODAY = dt.datetime.now(KST).date()
 
+SOURCES = ["잡알리오"]  # 나라일터도 쓰려면 활용신청 후 ["잡알리오", "나라일터"]로 바꾼다
 NCS_IT = "R600020"  # 정보통신. 코드 정의서로 확인할 것
 TITLE_WORDS = ["전산", "정보보안", "정보보호", "정보화", "정보시스템", "ICT", "데이터"]
 IT_RE = re.compile(r"전산|정보\s*(보안|보호|화|시스템|통신|기술)|ICT|(?<![A-Za-z])(IT|AI|SW)(?![A-Za-z])|소프트웨어|데이터|사이버|네트워크|클라우드|인공지능|디지털", re.I)
@@ -193,6 +194,8 @@ def main():
         old = []
     jobs, status = [], {}
     for name, prefix, fetch in (("잡알리오", "alio-", fetch_alio), ("나라일터", "nara-", fetch_nara)):
+        if name not in SOURCES:
+            continue
         try:
             got = fetch()
             status[name] = {"ok": True, "count": len(got)}
@@ -213,7 +216,7 @@ def main():
         f.write("\n")
     print(f"저장: {len(unique)}건")
     if not any(s["ok"] for s in status.values()):
-        sys.exit("두 API 모두 실패했습니다. 위 메시지를 확인하세요.")
+        sys.exit("수집에 실패했습니다. 위 메시지를 확인하세요.")
 
 
 if __name__ == "__main__":
