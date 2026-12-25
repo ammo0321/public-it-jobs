@@ -94,6 +94,13 @@ def career_of(text):
     return "신입+경력" if new and old else "신입" if new else "경력" if old else ""
 
 
+DROPPED = []  # 걸러낸 공고와 이유. jobs.json에 남겨 빠진 공고가 없는지 확인한다
+
+
+def drop(jid, org, title, why):
+    DROPPED.append({"id": jid, "org": org, "title": title, "why": why})
+
+
 def fetch_alio():
     rows = {}
     searches = [{"ncsCdLst": NCS_IT}] + [{"recrutPbancTtl": w} for w in TITLE_WORDS]
@@ -121,20 +128,24 @@ def fetch_alio():
         hire = pick(it, "hireTypeNmLst", "hireTypeLstNm")
         ncs = pick(it, "ncsCdNmLst", "ncsCdNm")
         deadline = iso(pick(it, "pbancEndYmd"))
-        if not is_open(deadline) or RESULT_RE.search(title) or "인턴" in title:
+        if not is_open(deadline):
             continue
-        if hire and not REGULAR_RE.search(hire.replace("비정규직", "")):
+        why = ("결과·일정 안내" if RESULT_RE.search(title) else
+               "인턴" if "인턴" in title else
+               f"고용형태: {hire}" if hire and not REGULAR_RE.search(hire.replace("비정규직", "")) else
+               "대체인력" if pick(it, "replmprYn") == "Y" else
+               "전산 직무 아님" if not by_ncs and (not IT_RE.search(title) or NOT_IT_RE.search(title)) else "")
+        if why:
+            drop(f"alio-{sn}", pick(it, "instNm"), title, why)
             continue
-        if pick(it, "replmprYn") == "Y":  # 육아휴직 등 대체인력
-            continue
-        if not by_ncs and (not IT_RE.search(title) or NOT_IT_RE.search(title)):
-            continue
+        src = pick(it, "srcUrl")
         jobs.append({
             "id": f"alio-{sn}", "org": pick(it, "instNm"), "title": title, "type": "",
             "career": career_of(pick(it, "recrutSeNm")), "field": ncs, "hire": hire,
             "region": pick(it, "workRgnNmLst", "workRgnNm"), "deadline": deadline,
             "posted": iso(pick(it, "pbancBgngYmd")),
             "url": f"https://job.alio.go.kr/recruitview.do?idx={urllib.parse.quote(sn)}",
+            "apply": src if re.match(r"https?://\S+$", src) else "",
             "req": pick(it, "aplyQlfcCn")[:1500], "prefer": pick(it, "prefCondCn")[:600], "source": "잡알리오",
         })
     return jobs
@@ -212,9 +223,9 @@ def main():
             unique.append(j)
     unique.sort(key=lambda j: (j["deadline"] or "9999", j["id"]))
     with open(OUT, "w", encoding="utf-8") as f:
-        json.dump({"updated": dt.datetime.now(KST).isoformat(timespec="seconds"), "sources": status, "jobs": unique}, f, ensure_ascii=False, indent=1)
+        json.dump({"updated": dt.datetime.now(KST).isoformat(timespec="seconds"), "sources": status, "jobs": unique, "dropped": DROPPED}, f, ensure_ascii=False, indent=1)
         f.write("\n")
-    print(f"저장: {len(unique)}건")
+    print(f"저장: {len(unique)}건, 제외: {len(DROPPED)}건")
     if not any(s["ok"] for s in status.values()):
         sys.exit("수집에 실패했습니다. 위 메시지를 확인하세요.")
 
